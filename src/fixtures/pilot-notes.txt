@@ -1,0 +1,5 @@
+The customer success team will invite five volunteers to a two-week pilot. Participation is optional and all demo records are fictional.
+
+The pilot lead will review the onboarding checklist before the first training session. Feedback goes into a shared project board after each session.
+
+Completion is measured by the number of volunteers who can finish the sample workflow without help.

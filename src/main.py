@@ -3,16 +3,24 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
-from contextlib import asynccontextmanager
-from datetime import datetime, timezone
+from contextlib import asynccontextmanager, closing
+from datetime import UTC, datetime
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Any
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
+from src import document_runs
+from src.document_pipeline import Pipeline, RunRequest, sample_pipeline
+
 APP_NAME = "AI Agent Workflow Builder"
+INDEX_HTML = Path(__file__).with_name("index.html").read_text(encoding="utf-8")
+DOCUMENT_HTML = (
+    Path(__file__).with_name("document_demo.html").read_text(encoding="utf-8")
+)
 DB_FILE = Path(__file__).resolve().parent.parent / "data" / "app.sqlite"
 DB_FILE.parent.mkdir(exist_ok=True)
 
@@ -28,10 +36,11 @@ def _connect() -> sqlite3.Connection:
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    with _connect() as conn:
+    with closing(_connect()) as conn, conn:
         conn.execute(
             "create table if not exists records (id integer primary key autoincrement, kind text not null, title text not null, payload text not null, created_at text not null)"
         )
+        document_runs.init_tables(conn)
     yield
 
 
@@ -39,16 +48,22 @@ app = FastAPI(title=APP_NAME, version="0.1.0", lifespan=lifespan)
 
 
 def save_record(kind: str, title: str, payload: str) -> int:
-    with _connect() as conn:
-        cur = conn.execute(
-            "insert into records(kind,title,payload,created_at) values (?,?,?,?)",
-            (kind, title, payload, datetime.now(timezone.utc).isoformat()),
-        )
-        return int(cur.lastrowid)
+    with closing(_connect()) as conn, conn:
+        return _insert_record(conn, kind, title, payload)
+
+
+def _insert_record(
+    conn: sqlite3.Connection, kind: str, title: str, payload: str
+) -> int:
+    cur = conn.execute(
+        "insert into records(kind,title,payload,created_at) values (?,?,?,?)",
+        (kind, title, payload, datetime.now(UTC).isoformat()),
+    )
+    return int(cur.lastrowid)
 
 
 def rows(kind: str | None = None) -> list[dict[str, Any]]:
-    with _connect() as conn:
+    with closing(_connect()) as conn:
         data = (
             conn.execute(
                 "select * from records where kind=? order by id desc", (kind,)
@@ -61,12 +76,39 @@ def rows(kind: str | None = None) -> list[dict[str, Any]]:
 
 @app.get("/api/health")
 def health():
-    return {"ok": True, "app": APP_NAME, "records": len(rows())}
+    with closing(_connect()) as conn:
+        total = conn.execute("select count(*) from records").fetchone()[0]
+    return {"ok": True, "app": APP_NAME, "records": total}
 
 
 @app.get("/", response_class=HTMLResponse)
 def home():
     return INDEX_HTML
+
+
+@app.get("/document-pipeline", response_class=HTMLResponse)
+def document_demo():
+    return DOCUMENT_HTML
+
+
+@app.get("/api/document-pipeline/sample")
+def document_sample() -> Pipeline:
+    return sample_pipeline()
+
+
+@app.post("/api/document-runs", status_code=201)
+def start_document_run(request: RunRequest):
+    return document_runs.start_run(_connect, request)
+
+
+@app.get("/api/document-runs/{run_id}")
+def get_document_run(run_id: int):
+    return document_runs.get_run(_connect, run_id)
+
+
+@app.post("/api/document-runs/{run_id}/resume")
+def resume_document_run(run_id: int):
+    return document_runs.advance_run(_connect, run_id)
 
 
 WORKFLOWS_DIR = Path(__file__).resolve().parent.parent / "data" / "workflows"
@@ -86,6 +128,10 @@ class Workflow(BaseModel):
     steps: list[WorkflowStep] = Field(..., min_length=1, max_length=100)
 
 
+class WorkflowRun(BaseModel):
+    name: str = Field(..., min_length=1, max_length=200)
+
+
 BUILTIN_TOOLS = {
     "search": lambda p: f"Searched: {p.get('query', 'n/a')} -> returned results",
     "parse": lambda p: f"Parsed content of length {p.get('length', 0)}",
@@ -100,24 +146,39 @@ def _sanitize_name(name: str) -> str:
     return re.sub(r"[^a-z0-9_-]", "", name.replace(" ", "_").lower()) or "workflow"
 
 
+def _replace_workflow_file(path: Path, content: bytes) -> None:
+    with TemporaryDirectory(dir=path.parent) as directory:
+        staged = Path(directory) / path.name
+        staged.write_bytes(content)
+        staged.replace(path)
+
+
 @app.post("/api/workflows")
 def create_workflow(wf: Workflow):
     safe_name = _sanitize_name(wf.name)
-    # Collision guard: "a/b" and "a b" both sanitize to "a_b" — refuse the
-    # second instead of silently overwriting a saved workflow file.
     path = WORKFLOWS_DIR / f"{safe_name}.json"
-    if path.exists():
-        existing = json.loads(path.read_text())
-        if existing.get("name") != wf.name:
+    payload = json.dumps(wf.model_dump())
+    with closing(_connect()) as conn, conn:
+        # Keep the collision check and file replacement under the SQLite writer lock.
+        conn.execute("begin immediate")
+        original = path.read_bytes() if path.exists() else None
+        if original is not None and json.loads(original).get("name") != wf.name:
             raise HTTPException(
                 status_code=409,
-                detail=f"Workflow name collides with an existing saved file ({safe_name}.json). "
+                detail=f"Workflow name collides with an existing saved file ({path.name}). "
                 "Choose a name that sanitizes differently.",
             )
-    payload = wf.model_dump()
-    path.write_text(json.dumps(payload))
-    save_record("workflow", wf.name, json.dumps(payload))
-    return {"name": wf.name, "steps": len(wf.steps), "saved_to": str(path.name)}
+        _insert_record(conn, "workflow", wf.name, payload)
+        _replace_workflow_file(path, payload.encode("utf-8"))
+        try:
+            conn.commit()
+        except sqlite3.Error:
+            if original is None:
+                path.unlink()
+            else:
+                _replace_workflow_file(path, original)
+            raise
+    return {"name": wf.name, "steps": len(wf.steps), "saved_to": path.name}
 
 
 @app.get("/api/workflows")
@@ -164,6 +225,11 @@ def run_workflow(name: str):
     return record
 
 
+@app.post("/api/runs")
+def create_run(workflow: WorkflowRun):
+    return run_workflow(workflow.name)
+
+
 @app.get("/api/runs")
 def list_runs():
     return {
@@ -172,6 +238,3 @@ def list_runs():
             for r in rows("run")
         ]
     }
-
-
-INDEX_HTML = '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AI Agent Workflow Builder</title><style>body{font-family:Inter,Arial,sans-serif;background:#0f172a;color:#e5e7eb;margin:0}main{max-width:980px;margin:auto;padding:32px}.card{background:#111827;border:1px solid #334155;border-radius:18px;padding:24px;margin:18px 0}h1{font-size:42px}textarea,input{width:100%;box-sizing:border-box;border-radius:12px;border:1px solid #475569;background:#020617;color:#e5e7eb;padding:14px;margin:8px 0}button{background:#22c55e;color:#04130a;border:0;border-radius:12px;padding:12px 18px;font-weight:700}pre{white-space:pre-wrap;background:#020617;border-radius:12px;padding:16px}.pill{background:#1e293b;border:1px solid #475569;border-radius:999px;padding:6px 10px}</style></head><body><main><div class="card"><span class="pill">agentic automation</span><h1>AI Agent Workflow Builder</h1><p>Define multi-step AI workflows with connected tools, run them locally, and inspect the logs.</p><ul><li>Define multi-step workflow YAML</li><li>Connect tools: search, parse, summarize, export</li><li>Run workflow locally</li><li>View execution logs and step status</li><li>Save and reuse workflow templates</li></ul></div><div class="card"><h2>Live Demo</h2><textarea id="input" rows="6">{"name":"Research Pipeline","steps":[{"name":"Search Web","tool":"search","params":{"query":"latest AI news"}},{"name":"Summarize","tool":"summarize","params":{"target_length":"brief"}},{"name":"Export","tool":"export","params":{"format":"markdown"}}]}</textarea><button onclick="runWorkflow()">Run Saved</button><input id="input3" placeholder="workflow name" value="Research Pipeline" /><button onclick="runDemo()">Run</button><pre id="out">Click Run to call the API.</pre></div><div class="card"><h2>API</h2><p>Health: /api/health &middot; Docs: /docs</p></div><script>async function runDemo(){const res=await (fetch(\'/api/workflows\',{method:\'POST\',headers:{\'Content-Type\':\'application/json\'},body:JSON.stringify(JSON.parse(document.getElementById(\'input\').value))}));document.getElementById(\'out\').textContent=JSON.stringify(await res.json(),null,2);}async function runWorkflow(){const name=document.getElementById(\'input3\').value||\'Research Pipeline\';const res=await fetch(\'/api/workflows/\'+encodeURIComponent(name)+\'/run\');document.getElementById(\'out\').textContent=JSON.stringify(await res.json(),null,2);}</script></main></body></html>'
