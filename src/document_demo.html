@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Document pipeline · AI Agent Workflow Builder</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        font-family: Inter, system-ui, sans-serif;
+        background: #0f172a;
+        color: #e5e7eb;
+      }
+      body {
+        margin: 0;
+      }
+      main {
+        max-width: 58rem;
+        margin: 0 auto;
+        padding: 2rem 1rem 4rem;
+      }
+      a {
+        color: #93c5fd;
+      }
+      h1 {
+        font-size: clamp(2rem, 6vw, 3.5rem);
+        margin: 1.5rem 0 0.5rem;
+      }
+      h2 {
+        margin-top: 0;
+      }
+      p {
+        max-width: 65ch;
+        line-height: 1.55;
+      }
+      section,
+      details {
+        background: #111827;
+        border: 1px solid #334155;
+        border-radius: 1rem;
+        padding: 1rem 1.25rem;
+        margin-top: 1rem;
+      }
+      .controls {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.75rem;
+      }
+      button {
+        background: #86efac;
+        color: #052e16;
+        border: 0;
+        border-radius: 0.5rem;
+        padding: 0.65rem 0.9rem;
+        font: inherit;
+        font-weight: 700;
+        cursor: pointer;
+      }
+      button:disabled {
+        opacity: 0.5;
+        cursor: default;
+      }
+      :focus-visible {
+        outline: 3px solid #93c5fd;
+        outline-offset: 3px;
+      }
+      .table-scroll {
+        overflow-x: auto;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+      }
+      th,
+      td {
+        text-align: left;
+        padding: 0.6rem;
+        border-bottom: 1px solid #334155;
+      }
+      .failed {
+        color: #fca5a5;
+      }
+      .succeeded {
+        color: #86efac;
+      }
+      pre {
+        background: #020617;
+        padding: 0.75rem;
+        border-radius: 0.5rem;
+        overflow-wrap: anywhere;
+        white-space: pre-wrap;
+        line-height: 1.5;
+      }
+      #status {
+        margin-bottom: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <a href="/">Workflow builder</a>
+      <h1>Document pipeline</h1>
+      <p>
+        Turn two fictional pilot notes into a Markdown handoff. Follow each
+        attempt and resume from the last successful step.
+      </p>
+
+      <section aria-labelledby="controls-title">
+        <h2 id="controls-title">Run the sample</h2>
+        <div class="controls">
+          <label
+            ><input type="checkbox" id="simulate" checked /> Fail the first
+            summary attempt</label
+          >
+          <button type="button" id="start" disabled>Start sample</button>
+          <button type="button" id="resume" disabled>Resume run</button>
+        </div>
+        <p id="status" role="status">Loading the sample…</p>
+      </section>
+
+      <section aria-labelledby="timeline-title">
+        <h2 id="timeline-title">Run timeline</h2>
+        <div class="table-scroll">
+          <table aria-labelledby="timeline-title">
+            <thead>
+              <tr>
+                <th scope="col">Step</th>
+                <th scope="col">Attempt</th>
+                <th scope="col">Status</th>
+                <th scope="col">Duration</th>
+              </tr>
+            </thead>
+            <tbody id="timeline"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section aria-labelledby="artifact-title" id="artifact" hidden>
+        <h2 id="artifact-title">Markdown handoff</h2>
+        <pre id="markdown"></pre>
+        <button type="button" id="download">Download Markdown</button>
+      </section>
+
+      <details>
+        <summary>View dependencies and input mappings</summary>
+        <pre id="definition"></pre>
+      </details>
+    </main>
+    <script>
+      const start = document.getElementById("start");
+      const resume = document.getElementById("resume");
+      const simulate = document.getElementById("simulate");
+      const status = document.getElementById("status");
+      const definition = document.getElementById("definition");
+      const timeline = document.getElementById("timeline");
+      const artifact = document.getElementById("artifact");
+      const markdown = document.getElementById("markdown");
+      const download = document.getElementById("download");
+      let pipeline;
+      let run;
+
+      async function request(path, options) {
+        const response = await fetch(path, options);
+        const data = await response.json().catch(() => null);
+        if (!response.ok) {
+          const detail = data?.detail;
+          throw new Error(
+            typeof detail === "string"
+              ? detail
+              : `Request failed (HTTP ${response.status}).`,
+          );
+        }
+        return data;
+      }
+
+      function renderRun(result) {
+        run = result;
+        const url = new URL(location.href);
+        url.searchParams.set("run", result.id);
+        history.replaceState(null, "", url);
+        const end = result.attempts.at(-1);
+        const complete = new Set(
+          result.attempts
+            .filter((attempt) => attempt.status === "succeeded")
+            .map((attempt) => attempt.step),
+        );
+        const details = end?.status === "failed" ? ` ${end.error}` : "";
+        status.textContent = `Run ${result.id} · ${result.status} · ${complete.size}/${result.steps.length} steps complete.${details}`;
+        timeline.replaceChildren(
+          ...result.attempts.map((attempt) => {
+            const row = document.createElement("tr");
+            const cells = [
+              attempt.step,
+              attempt.attempt,
+              attempt.status,
+              `${attempt.duration_ms.toFixed(3)} ms`,
+            ];
+            cells.forEach((value, index) => {
+              const cell = document.createElement("td");
+              if (index === 2) cell.className = attempt.status;
+              cell.textContent = value;
+              row.append(cell);
+            });
+            return row;
+          }),
+        );
+        markdown.textContent = Object.values(result.artifacts)[0] ?? "";
+        artifact.hidden = !markdown.textContent;
+      }
+
+      async function perform(action, message) {
+        start.disabled = true;
+        resume.disabled = true;
+        status.textContent = message;
+        try {
+          await action();
+        } catch (error) {
+          status.textContent = error.message;
+        } finally {
+          start.disabled = !pipeline;
+          resume.disabled = !run || run.status === "succeeded";
+        }
+      }
+
+      start.addEventListener("click", () =>
+        perform(async () => {
+          const result = await request("/api/document-runs", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              pipeline,
+              fail_once_at: simulate.checked ? "summarize" : null,
+            }),
+          });
+          renderRun(result);
+        }, "Running the sample…"),
+      );
+
+      resume.addEventListener("click", () =>
+        perform(async () => {
+          renderRun(
+            await request(`/api/document-runs/${run.id}/resume`, {
+              method: "POST",
+            }),
+          );
+        }, "Resuming from the saved outputs…"),
+      );
+
+      download.addEventListener("click", () => {
+        const blob = new Blob([markdown.textContent], {
+          type: "text/markdown;charset=utf-8",
+        });
+        const link = document.createElement("a");
+        const url = URL.createObjectURL(blob);
+        link.href = url;
+        link.download = "pilot-handoff.md";
+        document.body.append(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      });
+
+      perform(async () => {
+        pipeline = await request("/api/document-pipeline/sample");
+        definition.textContent = JSON.stringify(pipeline, null, 2);
+        const runId = new URL(location.href).searchParams.get("run");
+        if (runId && /^[1-9][0-9]*$/.test(runId)) {
+          renderRun(await request(`/api/document-runs/${runId}`));
+        } else {
+          status.textContent = "Ready to run the two sample documents.";
+        }
+      }, "Loading the sample…");
+    </script>
+  </body>
+</html>

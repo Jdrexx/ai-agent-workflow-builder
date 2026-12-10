@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>AI Agent Workflow Builder</title>
+    <style>
+      body {
+        font-family: Inter, Arial, sans-serif;
+        background: #0f172a;
+        color: #e5e7eb;
+        margin: 0;
+      }
+      main {
+        max-width: 980px;
+        margin: auto;
+        padding: 32px;
+      }
+      section {
+        background: #111827;
+        border: 1px solid #334155;
+        border-radius: 18px;
+        padding: 24px;
+        margin: 18px 0;
+      }
+      label {
+        display: block;
+        margin-top: 16px;
+      }
+      textarea,
+      input {
+        width: 100%;
+        box-sizing: border-box;
+        border-radius: 12px;
+        border: 1px solid #475569;
+        background: #020617;
+        color: #e5e7eb;
+        padding: 14px;
+        margin: 8px 0;
+      }
+      button {
+        background: #22c55e;
+        color: #04130a;
+        border: 0;
+        border-radius: 12px;
+        padding: 12px 18px;
+        font-weight: 700;
+      }
+      button:disabled {
+        opacity: 0.6;
+      }
+      pre {
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        background: #020617;
+        border-radius: 12px;
+        padding: 16px;
+      }
+      a {
+        color: #93c5fd;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>AI Agent Workflow Builder</h1>
+      <p>
+        Save a JSON workflow, simulate its steps locally, and inspect the run
+        log.
+      </p>
+      <p><a href="/document-pipeline">Run the document pipeline</a></p>
+      <section>
+        <h2>Workflow demo</h2>
+        <label for="workflow">Workflow JSON</label>
+        <textarea id="workflow" rows="9">
+{
+  "name": "Research Pipeline",
+  "steps": [
+    {"name": "Search", "tool": "search", "params": {"query": "release notes"}},
+    {"name": "Summarize", "tool": "summarize"},
+    {"name": "Export", "tool": "export", "params": {"format": "markdown"}}
+  ]
+}</textarea>
+        <button type="button" id="save-run">Save and run</button>
+        <label for="workflow-name">Saved workflow name</label>
+        <input id="workflow-name" value="Research Pipeline" maxlength="200" />
+        <button type="button" id="run">Run saved workflow</button>
+        <pre id="output" role="status">Run output will appear here.</pre>
+      </section>
+      <p>
+        <a href="/docs">API documentation</a> · <a href="/api/health">Health</a>
+      </p>
+    </main>
+    <script>
+      const editor = document.getElementById("workflow");
+      const workflowName = document.getElementById("workflow-name");
+      const saveButton = document.getElementById("save-run");
+      const runButton = document.getElementById("run");
+      const output = document.getElementById("output");
+
+      async function post(path, data) {
+        const response = await fetch(path, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(data),
+        });
+        const result = await response.json().catch(() => null);
+        if (!response.ok) {
+          const detail = result?.detail;
+          throw new Error(
+            typeof detail === "string"
+              ? detail
+              : detail
+                ? JSON.stringify(detail, null, 2)
+                : `Request failed (HTTP ${response.status}).`,
+          );
+        }
+        return result;
+      }
+
+      async function showRun(run) {
+        saveButton.disabled = true;
+        runButton.disabled = true;
+        output.textContent = "Running workflow…";
+        try {
+          output.textContent = JSON.stringify(await run(), null, 2);
+        } catch (error) {
+          output.textContent = error.message;
+        } finally {
+          saveButton.disabled = false;
+          runButton.disabled = false;
+        }
+      }
+
+      saveButton.addEventListener("click", () =>
+        showRun(async () => {
+          let workflow;
+          try {
+            workflow = JSON.parse(editor.value);
+          } catch {
+            throw new Error("Enter valid workflow JSON.");
+          }
+          const saved = await post("/api/workflows", workflow);
+          workflowName.value = saved.name;
+          return post("/api/runs", { name: saved.name });
+        }),
+      );
+
+      runButton.addEventListener("click", () =>
+        showRun(() => post("/api/runs", { name: workflowName.value })),
+      );
+    </script>
+  </body>
+</html>

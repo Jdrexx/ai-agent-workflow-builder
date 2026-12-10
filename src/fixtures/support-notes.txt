@@ -1,0 +1,3 @@
+Support will publish a quick-start guide and record a short walkthrough. The team will test the guide with a fresh account before release.
+
+An owner is assigned to each follow-up from the kickoff meeting. Urgent questions are reviewed in the daily check-in.

@@ -1,0 +1,51 @@
+{
+  "name": "Pilot handoff",
+  "steps": [
+    {
+      "id": "read_pilot",
+      "tool": "read_fixture",
+      "fixture": "pilot-notes"
+    },
+    {
+      "id": "read_support",
+      "tool": "read_fixture",
+      "fixture": "support-notes"
+    },
+    {
+      "id": "extract_pilot",
+      "tool": "extract_paragraphs",
+      "depends_on": ["read_pilot"],
+      "inputs": {
+        "text": { "step": "read_pilot", "field": "text" }
+      }
+    },
+    {
+      "id": "extract_support",
+      "tool": "extract_paragraphs",
+      "depends_on": ["read_support"],
+      "inputs": {
+        "text": { "step": "read_support", "field": "text" }
+      }
+    },
+    {
+      "id": "summarize",
+      "tool": "summarize",
+      "depends_on": ["extract_pilot", "extract_support"],
+      "inputs": {
+        "paragraphs": [
+          { "step": "extract_pilot", "field": "paragraphs" },
+          { "step": "extract_support", "field": "paragraphs" }
+        ]
+      }
+    },
+    {
+      "id": "render",
+      "tool": "render_markdown",
+      "depends_on": ["summarize"],
+      "inputs": {
+        "bullets": { "step": "summarize", "field": "bullets" }
+      },
+      "title": "Pilot handoff"
+    }
+  ]
+}
