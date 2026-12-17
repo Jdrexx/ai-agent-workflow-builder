@@ -1,0 +1,455 @@
+/* Shared look for both demo pages. One wire runs through every step. */
+:root {
+  color-scheme: light dark;
+  --paper: #f3f5f0;
+  --panel: #ffffff;
+  --sunken: #e9ede6;
+  --ink: #17202a;
+  --muted: #56606b;
+  --line: #d3d9d0;
+  --line-strong: #b5bdb2;
+  --wire: #2f4bc8;
+  --wire-strong: #22389c;
+  --wire-soft: #e3e8fb;
+  --on-wire: #ffffff;
+  --signal: #f5a524;
+  --ok: #17693f;
+  --ok-soft: #e0f2e8;
+  --fail: #b3261e;
+  --fail-soft: #fbe5e3;
+  --on-fail: #ffffff;
+  --font:
+    "Segoe UI Variable Text", "SF Pro Text", system-ui, -apple-system,
+    "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-display:
+    "Segoe UI Variable Display", "SF Pro Display", system-ui, -apple-system,
+    "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
+  font-family: var(--font);
+  font-size: 16px;
+  line-height: 1.5;
+  background: var(--paper);
+  color: var(--ink);
+}
+
+/* Each kind of tool keeps its own hue everywhere it appears. */
+.hue-teal {
+  --tool: #0b7a75;
+  --tool-soft: #daf1ef;
+}
+.hue-ochre {
+  --tool: #8a5300;
+  --tool-soft: #fbeacb;
+}
+.hue-violet {
+  --tool: #6a3bc2;
+  --tool-soft: #ebe3fa;
+}
+.hue-rose {
+  --tool: #a8325e;
+  --tool-soft: #fae0e9;
+}
+
+/* Dark mode follows the system setting: the same wire, lit for a dark room. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #13181d;
+    --panel: #222a33;
+    --sunken: #1a2027;
+    --ink: #e6eaee;
+    --muted: #a3adb8;
+    --line: #343e49;
+    --line-strong: #4f5b68;
+    --wire: #8fa4ff;
+    --wire-strong: #b8c6ff;
+    --wire-soft: #232c55;
+    --on-wire: #0b1026;
+    --ok: #5fd39a;
+    --ok-soft: #173326;
+    --fail: #ff8f86;
+    --fail-soft: #3a1d1d;
+    --on-fail: #2a0907;
+  }
+  .hue-teal {
+    --tool: #5ed3cb;
+    --tool-soft: #12302e;
+  }
+  .hue-ochre {
+    --tool: #f0b552;
+    --tool-soft: #3a2a10;
+  }
+  .hue-violet {
+    --tool: #b79bff;
+    --tool-soft: #2a2045;
+  }
+  .hue-rose {
+    --tool: #ff8db5;
+    --tool-soft: #3d1a28;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+a {
+  color: var(--wire);
+  text-underline-offset: 0.18em;
+}
+
+a:hover {
+  color: var(--wire-strong);
+}
+
+:focus-visible {
+  outline: 3px solid var(--wire-strong);
+  outline-offset: 2px;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* Top bar */
+.topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.5rem;
+  padding: 0.75rem clamp(1rem, 4vw, 2.5rem);
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-family: var(--font-display);
+  font-weight: 700;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.brand svg {
+  flex: none;
+}
+
+/* The logo: three stations on a wire, one of them lit. */
+.mark-wire {
+  stroke: var(--wire);
+  stroke-width: 2.5;
+}
+.mark-on {
+  fill: var(--wire);
+}
+.mark-signal {
+  fill: var(--signal);
+}
+.mark-open {
+  fill: var(--panel);
+  stroke: var(--wire);
+  stroke-width: 2;
+}
+.mark-text {
+  stroke: var(--ink);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+}
+
+.tabs {
+  display: flex;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tabs a {
+  display: block;
+  padding: 0.45rem 0.8rem;
+  border-radius: 999px;
+  color: var(--muted);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.tabs a:hover {
+  color: var(--ink);
+  background: var(--sunken);
+}
+
+.tabs a[aria-current="page"] {
+  color: var(--wire-strong);
+  background: var(--wire-soft);
+}
+
+.topbar .api-link {
+  margin-left: auto;
+  font-size: 0.875rem;
+}
+
+/* Page frame */
+main {
+  max-width: 72rem;
+  margin: 0 auto;
+  padding: clamp(1.5rem, 4vw, 2.75rem) clamp(1rem, 4vw, 2.5rem) 4rem;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-display);
+  line-height: 1.15;
+  margin: 0;
+}
+
+h1 {
+  font-size: clamp(2rem, 4.5vw, 2.75rem);
+  font-weight: 750;
+  letter-spacing: -0.025em;
+}
+
+h2 {
+  font-size: 1.25rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.lede {
+  max-width: 60ch;
+  margin: 0.75rem 0 0;
+  color: var(--muted);
+  font-size: 1.0625rem;
+}
+
+/* Controls */
+button {
+  font: inherit;
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  padding: 0.55rem 1.1rem;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  font-weight: 650;
+}
+
+.button-primary {
+  background: var(--wire);
+  color: var(--on-wire);
+}
+
+.button-primary:hover:not(:disabled) {
+  background: var(--wire-strong);
+}
+
+.button-quiet {
+  background: var(--panel);
+  border-color: var(--line);
+  color: var(--ink);
+}
+
+.button-quiet:hover:not(:disabled) {
+  border-color: var(--wire);
+  color: var(--wire-strong);
+}
+
+input,
+select,
+textarea {
+  font: inherit;
+  color: var(--ink);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0.5rem 0.65rem;
+  min-height: 2.5rem;
+  width: 100%;
+}
+
+input:hover,
+select:hover,
+textarea:hover {
+  border-color: var(--line-strong);
+}
+
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 3px solid var(--wire-strong);
+  outline-offset: 0;
+  border-color: var(--ink);
+}
+
+.field {
+  display: grid;
+  gap: 0.3rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.field :is(input, select, textarea) {
+  font-size: 1rem;
+  font-weight: 400;
+}
+
+/* Status line */
+.status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  min-height: 2rem;
+  margin: 0;
+  color: var(--muted);
+}
+
+.status.is-error {
+  color: var(--fail);
+  font-weight: 600;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.15rem 0.65rem;
+  border-radius: 999px;
+  font-size: 0.875rem;
+  font-weight: 650;
+  background: var(--sunken);
+  color: var(--ink);
+}
+
+.chip svg {
+  width: 1em;
+  height: 1em;
+}
+
+.chip-ok {
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+
+.chip-fail {
+  background: var(--fail-soft);
+  color: var(--fail);
+}
+
+/* Tool badge: the small colored tile beside every step */
+.tool-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 8px;
+  background: var(--tool-soft, var(--sunken));
+  color: var(--tool, var(--muted));
+}
+
+.tool-icon svg {
+  width: 1.2rem;
+  height: 1.2rem;
+}
+
+/* The advanced drawer that keeps raw definitions out of the way */
+.drawer {
+  margin-top: 2rem;
+  border-top: 1px solid var(--line);
+  padding-top: 1rem;
+}
+
+.drawer > summary {
+  cursor: pointer;
+  width: fit-content;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.drawer > summary:hover {
+  color: var(--ink);
+}
+
+.drawer-body {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+
+.drawer-body p {
+  margin: 0;
+  color: var(--muted);
+  max-width: 65ch;
+}
+
+.code {
+  font-family: var(--mono);
+  font-size: 0.8125rem;
+  line-height: 1.55;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0.85rem 1rem;
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+textarea.code {
+  min-height: 16rem;
+  resize: vertical;
+}
+
+/* Results light up in run order; JS sets --order on each item. */
+@keyframes light-up {
+  from {
+    opacity: 0;
+    transform: translateY(-0.25rem);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.reveal {
+  animation: light-up 260ms ease-out both;
+  animation-delay: calc(var(--order, 0) * 140ms);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal {
+    animation: none;
+  }
+  * {
+    transition: none !important;
+  }
+}

@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 28 28">
+  <style>
+    .wire { stroke: #2f4bc8; }
+    .on { fill: #2f4bc8; }
+    .open { fill: #fff; }
+    .text { stroke: #17202a; }
+    @media (prefers-color-scheme: dark) {
+      .wire { stroke: #8fa4ff; }
+      .on { fill: #8fa4ff; }
+      .open { fill: #13181d; }
+      .text { stroke: #e6eaee; }
+    }
+  </style>
+  <path class="wire" d="M6 7v14" stroke-width="2.5" />
+  <circle class="on" cx="6" cy="6" r="3.5" />
+  <circle cx="6" cy="14" r="3.5" fill="#f5a524" />
+  <circle class="open wire" cx="6" cy="22" r="3.5" stroke-width="2" />
+  <path class="text" d="M12 6h11M12 14h8M12 22h10" stroke-width="2.5" stroke-linecap="round" />
+</svg>

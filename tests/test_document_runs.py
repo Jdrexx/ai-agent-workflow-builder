@@ -133,3 +133,18 @@ def test_document_demo_and_missing_runs(client):
         ("POST", "/api/document-runs/1234/resume"),
     ]:
         assert client.request(method, endpoint).status_code == 404
+
+
+def test_pages_load_their_shared_assets(client):
+    for path in ("/", "/document-pipeline"):
+        assert (
+            '<link rel="stylesheet" href="/static/app.css" />' in client.get(path).text
+        )
+    for asset, kind in [
+        ("/static/app.css", "text/css"),
+        ("/static/app.js", "javascript"),
+        ("/static/icon.svg", "image/svg+xml"),
+    ]:
+        response = client.get(asset)
+        assert response.status_code == 200
+        assert kind in response.headers["content-type"]
