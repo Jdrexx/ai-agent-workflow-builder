@@ -4,151 +4,984 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>AI Agent Workflow Builder</title>
+    <link rel="icon" href="/static/icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/static/app.css" />
     <style>
-      body {
-        font-family: Inter, Arial, sans-serif;
-        background: #0f172a;
-        color: #e5e7eb;
-        margin: 0;
+      .layout {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 19rem;
+        gap: 2rem 3rem;
+        align-items: start;
+        margin-top: 2.25rem;
       }
-      main {
-        max-width: 980px;
-        margin: auto;
-        padding: 32px;
-      }
-      section {
-        background: #111827;
-        border: 1px solid #334155;
-        border-radius: 18px;
-        padding: 24px;
-        margin: 18px 0;
-      }
-      label {
-        display: block;
-        margin-top: 16px;
-      }
-      textarea,
-      input {
-        width: 100%;
-        box-sizing: border-box;
-        border-radius: 12px;
-        border: 1px solid #475569;
-        background: #020617;
-        color: #e5e7eb;
-        padding: 14px;
-        margin: 8px 0;
-      }
-      button {
-        background: #22c55e;
-        color: #04130a;
+
+      .plain {
         border: 0;
-        border-radius: 12px;
-        padding: 12px 18px;
+        margin: 0;
+        padding: 0;
+        min-width: 0;
+      }
+
+      .name-field {
+        max-width: 28rem;
+      }
+
+      .name-field input {
+        font-size: 1.125rem;
+        font-weight: 600;
+        color: var(--ink);
+      }
+
+      /* The track: numbered stations hanging off one wire. */
+      .track {
+        list-style: none;
+        margin: 1.75rem 0 0;
+        padding: 0;
+        display: grid;
+        gap: 1rem;
+      }
+
+      .station {
+        position: relative;
+        display: grid;
+        grid-template-columns: 2.25rem minmax(0, 1fr);
+        gap: 0 1rem;
+      }
+
+      .station::before {
+        content: "";
+        position: absolute;
+        left: calc(1.125rem - 1px);
+        top: 2.5rem;
+        bottom: -1.25rem;
+        width: 2px;
+        background: var(--line);
+      }
+
+      .station-dot {
+        position: relative;
+        z-index: 1;
+        display: grid;
+        place-items: center;
+        width: 2.25rem;
+        height: 2.25rem;
+        margin-top: 0.85rem;
+        border-radius: 50%;
+        border: 2px solid var(--line);
+        background: var(--panel);
         font-weight: 700;
+        font-variant-numeric: tabular-nums;
       }
-      button:disabled {
-        opacity: 0.6;
+
+      .station-dot svg {
+        display: none;
+        width: 1.1rem;
+        height: 1.1rem;
       }
-      pre {
-        white-space: pre-wrap;
-        overflow-wrap: anywhere;
-        background: #020617;
+
+      .station-body {
+        background: var(--panel);
+        border: 1px solid var(--line);
         border-radius: 12px;
-        padding: 16px;
+        padding: 0.85rem 1rem 1rem;
       }
-      a {
-        color: #93c5fd;
+
+      .station-head {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+      }
+
+      .station-head label {
+        flex: 1;
+        min-width: 0;
+      }
+
+      .step-name {
+        border-color: transparent;
+        font-size: 1.0625rem;
+        font-weight: 650;
+        padding-left: 0.4rem;
+      }
+
+      .step-name:hover {
+        border-color: var(--line);
+      }
+
+      .station-actions {
+        display: flex;
+        gap: 0.15rem;
+      }
+
+      .icon-button {
+        display: grid;
+        place-items: center;
+        width: 2.25rem;
+        height: 2.25rem;
+        border: 0;
+        border-radius: 8px;
+        background: transparent;
+        color: var(--muted);
+      }
+
+      .icon-button:hover:not(:disabled) {
+        background: var(--sunken);
+        color: var(--ink);
+      }
+
+      .icon-button svg {
+        width: 1.15rem;
+        height: 1.15rem;
+      }
+
+      .station-fields {
+        display: grid;
+        grid-template-columns: minmax(8.5rem, 11rem) minmax(0, 1fr);
+        gap: 0.75rem;
+        margin-top: 0.75rem;
+        padding-left: 3rem;
+      }
+
+      .station-result {
+        display: flex;
+        gap: 0.6rem;
+        align-items: flex-start;
+        margin: 0.85rem 0 0 3rem;
+        padding: 0.6rem 0.8rem;
+        border-radius: 8px;
+        background: var(--ok-soft);
+      }
+
+      .station-result svg {
+        flex: none;
+        width: 1.1rem;
+        height: 1.1rem;
+        margin-top: 0.15rem;
+        color: var(--ok);
+      }
+
+      /* After a run the wire fills in, station by station. */
+      @keyframes dot-on {
+        from {
+          background: var(--panel);
+          border-color: var(--line);
+          color: var(--ink);
+        }
+      }
+
+      @keyframes wire-on {
+        from {
+          background: var(--line);
+        }
+      }
+
+      .station.is-ok .station-dot {
+        background: var(--wire);
+        border-color: var(--wire);
+        color: var(--on-wire);
+        animation: dot-on 260ms ease-out both;
+        animation-delay: calc(var(--order) * 140ms);
+      }
+
+      .station.is-ok::before {
+        background: var(--wire);
+        animation: wire-on 260ms ease-out both;
+        animation-delay: calc(var(--order) * 140ms + 120ms);
+      }
+
+      .station.is-error .station-dot {
+        background: var(--fail);
+        border-color: var(--fail);
+        color: var(--on-fail);
+      }
+
+      .station.is-error .station-result {
+        background: var(--fail-soft);
+      }
+
+      .station.is-error .station-result svg {
+        color: var(--fail);
+      }
+
+      /* The last station's wire stays open, leading to "Add a step". */
+      .station:last-child::before,
+      .station.is-ok:last-child::before {
+        bottom: -1.6rem;
+        background: none;
+        border-left: 2px dashed var(--line);
+        animation: none;
+      }
+
+      .station:is(.is-ok, .is-error) .station-num {
+        display: none;
+      }
+
+      .station:is(.is-ok, .is-error) .station-dot svg {
+        display: block;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .station.is-ok .station-dot,
+        .station.is-ok::before {
+          animation: none;
+        }
+      }
+
+      /* The open end of the wire, where new steps attach. */
+      .add-step {
+        position: relative;
+        display: grid;
+        grid-template-columns: 2.25rem minmax(0, 1fr);
+        gap: 0 1rem;
+        margin-top: 1rem;
+      }
+
+      .add-dot {
+        width: 2.25rem;
+        height: 2.25rem;
+        margin-top: 0.6rem;
+        border-radius: 50%;
+        border: 2px dashed var(--line);
+        background: var(--paper);
+        position: relative;
+        z-index: 1;
+      }
+
+      .add-step-body {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.5rem;
+        padding: 0.6rem 0;
+      }
+
+      .add-step-body > span {
+        margin-right: 0.25rem;
+        font-weight: 600;
+        color: var(--muted);
+      }
+
+      .add-tool {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.45rem;
+        min-height: 2.5rem;
+        padding: 0.3rem 0.85rem 0.3rem 0.35rem;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        background: var(--panel);
+        color: var(--ink);
+        font-weight: 600;
+      }
+
+      .add-tool:hover:not(:disabled) {
+        border-color: var(--tool);
+        color: var(--tool);
+      }
+
+      .add-tool .tool-icon {
+        width: 1.85rem;
+        height: 1.85rem;
+        border-radius: 50%;
+      }
+
+      .add-tool .tool-icon svg {
+        width: 1rem;
+        height: 1rem;
+      }
+
+      .run-bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.75rem 1.25rem;
+        margin-top: 1.75rem;
+        padding-left: 3.25rem;
+      }
+
+      /* Saved workflows: a quiet shelf beside the builder. */
+      .saved {
+        position: sticky;
+        top: 1.5rem;
+        padding: 1.25rem;
+        border-radius: 16px;
+        background: var(--sunken);
+      }
+
+      .saved-hint {
+        margin: 0.35rem 0 0;
+        color: var(--muted);
+        font-size: 0.9375rem;
+      }
+
+      .saved-list {
+        list-style: none;
+        margin: 1rem 0 0;
+        padding: 0;
+      }
+
+      .saved-list li {
+        display: grid;
+        gap: 0.15rem;
+        padding: 0.85rem 0;
+        border-top: 1px solid var(--line);
+      }
+
+      .saved-name {
+        font-weight: 650;
+        overflow-wrap: anywhere;
+      }
+
+      .saved-meta {
+        color: var(--muted);
+        font-size: 0.875rem;
+      }
+
+      .saved-actions {
+        display: flex;
+        gap: 0.4rem;
+        margin-top: 0.5rem;
+      }
+
+      .saved-actions .button {
+        min-height: 2.25rem;
+        padding: 0.3rem 0.75rem;
+        font-size: 0.9375rem;
+      }
+
+      .json-actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.75rem;
+      }
+
+      @media (max-width: 56rem) {
+        .layout {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .saved {
+          position: static;
+        }
+      }
+
+      @media (max-width: 36rem) {
+        .station,
+        .add-step {
+          grid-template-columns: 1.75rem minmax(0, 1fr);
+          gap: 0 0.6rem;
+        }
+        .station::before {
+          left: calc(0.875rem - 1px);
+        }
+        .station-dot,
+        .add-dot {
+          width: 1.75rem;
+          height: 1.75rem;
+          font-size: 0.875rem;
+        }
+        .station-body {
+          padding: 0.75rem;
+        }
+        .station-head {
+          gap: 0.4rem;
+        }
+        .station-head .tool-icon,
+        .icon-button {
+          width: 2rem;
+          height: 2rem;
+        }
+        .station-fields {
+          grid-template-columns: minmax(0, 1fr);
+          padding-left: 0;
+        }
+        .station-result {
+          margin-left: 0;
+        }
+        .run-bar {
+          padding-left: 0;
+        }
       }
     </style>
   </head>
   <body>
+    <header class="topbar">
+      <a class="brand" href="/">
+        <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true">
+          <path class="mark-wire" d="M6 7v14" />
+          <circle class="mark-on" cx="6" cy="6" r="3.5" />
+          <circle class="mark-signal" cx="6" cy="14" r="3.5" />
+          <circle class="mark-open" cx="6" cy="22" r="3.5" />
+          <path class="mark-text" d="M12 6h11M12 14h8M12 22h10" />
+        </svg>
+        AI Agent Workflow Builder
+      </a>
+      <nav aria-label="Demos">
+        <ul class="tabs">
+          <li><a href="/" aria-current="page">Workflow builder</a></li>
+          <li><a href="/document-pipeline">Document pipeline</a></li>
+        </ul>
+      </nav>
+      <a class="api-link" href="/docs">API docs</a>
+    </header>
+
     <main>
-      <h1>AI Agent Workflow Builder</h1>
-      <p>
-        Save a JSON workflow, simulate its steps locally, and inspect the run
-        log.
+      <h1>Build a workflow</h1>
+      <p class="lede">
+        Line up the steps and run them in order. Each tool returns a sample
+        result, so you can try an idea without connecting anything.
       </p>
-      <p><a href="/document-pipeline">Run the document pipeline</a></p>
-      <section>
-        <h2>Workflow demo</h2>
-        <label for="workflow">Workflow JSON</label>
-        <textarea id="workflow" rows="9">
-{
-  "name": "Research Pipeline",
-  "steps": [
-    {"name": "Search", "tool": "search", "params": {"query": "release notes"}},
-    {"name": "Summarize", "tool": "summarize"},
-    {"name": "Export", "tool": "export", "params": {"format": "markdown"}}
-  ]
-}</textarea>
-        <button type="button" id="save-run">Save and run</button>
-        <label for="workflow-name">Saved workflow name</label>
-        <input id="workflow-name" value="Research Pipeline" maxlength="200" />
-        <button type="button" id="run">Run saved workflow</button>
-        <pre id="output" role="status">Run output will appear here.</pre>
-      </section>
-      <p>
-        <a href="/docs">API documentation</a> · <a href="/api/health">Health</a>
-      </p>
+
+      <div class="layout">
+        <section aria-labelledby="steps-title">
+          <h2 id="steps-title" class="visually-hidden">Steps</h2>
+          <fieldset class="plain" id="builder">
+            <label class="field name-field">
+              Workflow name
+              <input id="workflow-name" maxlength="200" autocomplete="off" />
+            </label>
+
+            <ol class="track" id="steps" aria-label="Steps, in run order"></ol>
+
+            <div class="add-step">
+              <span class="add-dot" aria-hidden="true"></span>
+              <div
+                class="add-step-body"
+                role="group"
+                aria-labelledby="add-label"
+              >
+                <span id="add-label">Add a step</span>
+              </div>
+            </div>
+          </fieldset>
+
+          <div class="run-bar">
+            <button type="button" class="button button-primary" id="save-run">
+              Save and run
+            </button>
+            <p class="status" id="status" role="status"></p>
+          </div>
+
+          <details class="drawer" id="json-drawer">
+            <summary>Edit as JSON</summary>
+            <div class="drawer-body">
+              <p>
+                Paste or bulk-edit the whole workflow here, then apply it to the
+                steps above.
+              </p>
+              <label class="visually-hidden" for="json">Workflow JSON</label>
+              <textarea id="json" class="code" spellcheck="false"></textarea>
+              <div class="json-actions">
+                <button
+                  type="button"
+                  class="button button-quiet"
+                  id="apply-json"
+                >
+                  Apply JSON
+                </button>
+                <p class="status is-error" id="json-error" role="alert"></p>
+              </div>
+            </div>
+          </details>
+        </section>
+
+        <aside class="saved" aria-labelledby="saved-title">
+          <h2 id="saved-title">Saved workflows</h2>
+          <p class="saved-hint" id="saved-hint">Loading saved workflows…</p>
+          <ul class="saved-list" id="saved-list"></ul>
+        </aside>
+      </div>
     </main>
-    <script>
-      const editor = document.getElementById("workflow");
-      const workflowName = document.getElementById("workflow-name");
-      const saveButton = document.getElementById("save-run");
-      const runButton = document.getElementById("run");
-      const output = document.getElementById("output");
 
-      async function post(path, data) {
-        const response = await fetch(path, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(data),
-        });
-        const result = await response.json().catch(() => null);
-        if (!response.ok) {
-          const detail = result?.detail;
-          throw new Error(
-            typeof detail === "string"
-              ? detail
-              : detail
-                ? JSON.stringify(detail, null, 2)
-                : `Request failed (HTTP ${response.status}).`,
-          );
-        }
-        return result;
-      }
+    <template id="station-template">
+      <li class="station">
+        <span class="station-dot" aria-hidden="true">
+          <span class="station-num"></span>
+        </span>
+        <div class="station-body">
+          <div class="station-head">
+            <span class="tool-icon" aria-hidden="true"></span>
+            <label>
+              <span class="visually-hidden step-name-label"></span>
+              <input class="step-name" data-field="name" maxlength="200" />
+            </label>
+            <div class="station-actions">
+              <button
+                type="button"
+                class="icon-button"
+                data-field="up"
+              ></button>
+              <button
+                type="button"
+                class="icon-button"
+                data-field="down"
+              ></button>
+              <button
+                type="button"
+                class="icon-button"
+                data-field="remove"
+              ></button>
+            </div>
+          </div>
+          <div class="station-fields">
+            <label class="field">
+              Tool
+              <select data-field="tool"></select>
+            </label>
+            <label class="field param-field">
+              <span class="param-label"></span>
+            </label>
+          </div>
+          <p class="station-result" hidden></p>
+        </div>
+      </li>
+    </template>
 
-      async function showRun(run) {
-        saveButton.disabled = true;
-        runButton.disabled = true;
-        output.textContent = "Running workflow…";
-        try {
-          output.textContent = JSON.stringify(await run(), null, 2);
-        } catch (error) {
-          output.textContent = error.message;
-        } finally {
-          saveButton.disabled = false;
-          runButton.disabled = false;
-        }
-      }
+    <script type="module">
+      import { icon, plural, request, setStatus } from "/static/app.js";
 
-      saveButton.addEventListener("click", () =>
-        showRun(async () => {
-          let workflow;
-          try {
-            workflow = JSON.parse(editor.value);
-          } catch {
-            throw new Error("Enter valid workflow JSON.");
+      // What each tool needs from the person, in their words.
+      const TOOLS = {
+        search: {
+          label: "Search",
+          hue: "teal",
+          param: { key: "query", label: "Search for", type: "text" },
+        },
+        parse: {
+          label: "Parse",
+          hue: "ochre",
+          param: {
+            key: "length",
+            label: "Characters to read",
+            type: "number",
+          },
+        },
+        summarize: {
+          label: "Summarize",
+          hue: "violet",
+          param: {
+            key: "target_length",
+            label: "Summary length",
+            type: "select",
+            options: {
+              brief: "Brief",
+              standard: "Standard",
+              detailed: "Detailed",
+            },
+            fallback: "brief",
+          },
+        },
+        export: {
+          label: "Export",
+          hue: "rose",
+          param: {
+            key: "format",
+            label: "File format",
+            type: "select",
+            options: {
+              markdown: "Markdown",
+              csv: "CSV",
+              json: "JSON",
+              html: "HTML",
+            },
+            fallback: "csv",
+          },
+        },
+      };
+
+      const STARTER = {
+        name: "Research Pipeline",
+        steps: [
+          {
+            name: "Search",
+            tool: "search",
+            params: { query: "release notes" },
+          },
+          { name: "Summarize", tool: "summarize", params: {} },
+          { name: "Export", tool: "export", params: { format: "markdown" } },
+        ],
+      };
+
+      const builder = document.getElementById("builder");
+      const nameInput = document.getElementById("workflow-name");
+      const stepsList = document.getElementById("steps");
+      const addGroup = document.querySelector(".add-step-body");
+      const saveRun = document.getElementById("save-run");
+      const status = document.getElementById("status");
+      const drawer = document.getElementById("json-drawer");
+      const jsonInput = document.getElementById("json");
+      const applyJson = document.getElementById("apply-json");
+      const jsonError = document.getElementById("json-error");
+      const savedHint = document.getElementById("saved-hint");
+      const savedList = document.getElementById("saved-list");
+      const template = document.getElementById("station-template");
+
+      let workflow = structuredClone(STARTER);
+      let results = null; // run logs, aligned with workflow.steps
+
+      function edited() {
+        if (results) {
+          results = null;
+          for (const station of stepsList.children) {
+            station.classList.remove("is-ok", "is-error");
+            station.querySelector(".station-result").hidden = true;
           }
-          const saved = await post("/api/workflows", workflow);
-          workflowName.value = saved.name;
-          return post("/api/runs", { name: saved.name });
-        }),
-      );
+          setStatus(status, "");
+        }
+        if (drawer.open && document.activeElement !== jsonInput) {
+          jsonInput.value = JSON.stringify(workflow, null, 2);
+        }
+      }
 
-      runButton.addEventListener("click", () =>
-        showRun(() => post("/api/runs", { name: workflowName.value })),
-      );
+      function paramControl(step, param) {
+        const value = step.params[param.key];
+        let control;
+        if (param.type === "select") {
+          control = document.createElement("select");
+          const options = { ...param.options };
+          if (value !== undefined && !Object.hasOwn(options, value))
+            options[value] = value;
+          for (const [optionValue, text] of Object.entries(options)) {
+            control.append(new Option(text, optionValue));
+          }
+          control.value = value ?? param.fallback;
+        } else {
+          control = document.createElement("input");
+          control.type = param.type;
+          if (param.type === "number") control.min = "0";
+          control.value = value ?? "";
+        }
+        control.dataset.field = "param";
+        control.addEventListener(
+          param.type === "select" ? "change" : "input",
+          () => {
+            if (control.value === "") delete step.params[param.key];
+            else
+              step.params[param.key] =
+                param.type === "number" ? Number(control.value) : control.value;
+            edited();
+          },
+        );
+        return control;
+      }
+
+      function station(step, index) {
+        const node = template.content.firstElementChild.cloneNode(true);
+        const tool = TOOLS[step.tool];
+        const position = index + 1;
+        node.dataset.index = index;
+        node.style.setProperty("--order", index);
+        node.classList.add(`hue-${tool.hue}`);
+        node.querySelector(".station-num").textContent = position;
+        node.querySelector(".station-dot").append(icon("check"));
+        node.querySelector(".tool-icon").append(icon(step.tool));
+
+        node.querySelector(".step-name-label").textContent =
+          `Step ${position} name`;
+        const name = node.querySelector(".step-name");
+        name.value = step.name;
+        name.addEventListener("input", () => {
+          step.name = name.value;
+          edited();
+        });
+
+        const actions = {
+          up: ["up", `Move step ${position} up`, index === 0],
+          down: [
+            "down",
+            `Move step ${position} down`,
+            position === workflow.steps.length,
+          ],
+          remove: [
+            "remove",
+            `Remove step ${position}`,
+            workflow.steps.length === 1,
+          ],
+        };
+        for (const [field, [glyph, label, disabled]] of Object.entries(
+          actions,
+        )) {
+          const button = node.querySelector(`[data-field="${field}"]`);
+          button.append(icon(glyph));
+          button.setAttribute("aria-label", label);
+          button.title =
+            disabled && field === "remove"
+              ? "A workflow needs at least one step"
+              : label;
+          button.disabled = disabled;
+          button.addEventListener("click", () => act(field, index));
+        }
+
+        const toolSelect = node.querySelector('[data-field="tool"]');
+        for (const [value, item] of Object.entries(TOOLS)) {
+          toolSelect.append(new Option(item.label, value));
+        }
+        toolSelect.value = step.tool;
+        toolSelect.addEventListener("change", () => {
+          step.tool = toolSelect.value;
+          edited();
+          render({ index, field: "tool" });
+        });
+
+        node.querySelector(".param-label").textContent = tool.param.label;
+        node
+          .querySelector(".param-field")
+          .append(paramControl(step, tool.param));
+
+        const log = results?.[index];
+        if (log) {
+          const ok = log.status === "ok";
+          node.classList.add(ok ? "is-ok" : "is-error");
+          node
+            .querySelector(".station-dot svg")
+            .replaceWith(icon(ok ? "check" : "alert"));
+          const result = node.querySelector(".station-result");
+          result.hidden = false;
+          result.classList.add("reveal");
+          const label = document.createElement("span");
+          label.className = "visually-hidden";
+          label.textContent = ok ? "Finished: " : "Failed: ";
+          result.append(icon(ok ? "check" : "alert"), label, log.result);
+        }
+        return node;
+      }
+
+      function render(focus) {
+        nameInput.value = workflow.name;
+        stepsList.replaceChildren(...workflow.steps.map(station));
+        if (focus) {
+          const target = stepsList.querySelector(
+            `[data-index="${focus.index}"] [data-field="${focus.field}"]`,
+          );
+          (target && !target.disabled
+            ? target
+            : stepsList.querySelector(
+                `[data-index="${focus.index}"] .step-name`,
+              )
+          )?.focus();
+        }
+      }
+
+      function act(action, index) {
+        const steps = workflow.steps;
+        if (action === "remove") {
+          steps.splice(index, 1);
+          edited();
+          return render({
+            index: Math.min(index, steps.length - 1),
+            field: "name",
+          });
+        }
+        const target = action === "up" ? index - 1 : index + 1;
+        [steps[index], steps[target]] = [steps[target], steps[index]];
+        edited();
+        render({ index: target, field: action });
+      }
+
+      for (const [value, tool] of Object.entries(TOOLS)) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = `add-tool hue-${tool.hue}`;
+        const tile = document.createElement("span");
+        tile.className = "tool-icon";
+        tile.append(icon(value));
+        button.append(tile, tool.label);
+        button.addEventListener("click", () => {
+          const same = workflow.steps.filter(
+            (step) => step.tool === value,
+          ).length;
+          workflow.steps.push({
+            name: same ? `${tool.label} ${same + 1}` : tool.label,
+            tool: value,
+            params: {},
+          });
+          edited();
+          render({ index: workflow.steps.length - 1, field: "name" });
+        });
+        addGroup.append(button);
+      }
+
+      nameInput.addEventListener("input", () => {
+        workflow.name = nameInput.value;
+        edited();
+      });
+
+      function problem() {
+        if (!workflow.name.trim())
+          return [nameInput, "Give the workflow a name."];
+        const blank = workflow.steps.findIndex((step) => !step.name.trim());
+        if (blank !== -1) {
+          return [
+            stepsList.querySelector(`[data-index="${blank}"] .step-name`),
+            `Step ${blank + 1} needs a name.`,
+          ];
+        }
+        return null;
+      }
+
+      async function busy(message, work) {
+        builder.disabled = true;
+        saveRun.disabled = true;
+        savedList
+          .querySelectorAll("button")
+          .forEach((button) => (button.disabled = true));
+        setStatus(status, message);
+        try {
+          await work();
+        } catch (error) {
+          setStatus(status, error.message, { error: true });
+        } finally {
+          builder.disabled = false;
+          saveRun.disabled = false;
+          savedList
+            .querySelectorAll("button")
+            .forEach((button) => (button.disabled = false));
+        }
+      }
+
+      function showRun(run) {
+        results = run.logs;
+        render();
+        const failed = run.logs.filter((log) => log.status !== "ok").length;
+        setStatus(status, [
+          failed
+            ? {
+                chip: `${plural(failed, "step")} failed`,
+                tone: "fail",
+                icon: "alert",
+              }
+            : { chip: "All steps finished", tone: "ok", icon: "check" },
+          `Ran ${plural(run.total_steps, "step")} of “${run.name}”.`,
+        ]);
+      }
+
+      async function run(name) {
+        showRun(await request("/api/runs", { method: "POST", body: { name } }));
+      }
+
+      saveRun.addEventListener("click", () => {
+        const issue = problem();
+        if (issue) {
+          setStatus(status, issue[1], { error: true });
+          return issue[0].focus();
+        }
+        busy("Saving and running…", async () => {
+          workflow.name = workflow.name.trim();
+          workflow.steps.forEach((step) => (step.name = step.name.trim()));
+          const saved = await request("/api/workflows", {
+            method: "POST",
+            body: workflow,
+          });
+          await run(saved.name);
+          await loadSaved();
+        }).then(() => saveRun.focus());
+      });
+
+      function open(saved) {
+        workflow = { name: saved.name, steps: structuredClone(saved.steps) };
+        results = null;
+        edited();
+        render();
+      }
+
+      async function loadSaved() {
+        const { workflows } = await request("/api/workflows");
+        const latest = new Map();
+        for (const item of workflows)
+          if (!latest.has(item.name)) latest.set(item.name, item);
+        savedHint.textContent = latest.size
+          ? "Open one to edit it, or run it as saved."
+          : "Nothing saved yet. Save and run a workflow to keep it here.";
+        savedList.replaceChildren(
+          ...[...latest.values()].map((item) => {
+            const li = document.createElement("li");
+            const name = document.createElement("span");
+            name.className = "saved-name";
+            name.textContent = item.name;
+            const meta = document.createElement("span");
+            meta.className = "saved-meta";
+            const when = new Date(item.created_at).toLocaleString(undefined, {
+              dateStyle: "medium",
+              timeStyle: "short",
+            });
+            meta.textContent = `${plural(item.steps.length, "step")}, saved ${when}`;
+            const actions = document.createElement("span");
+            actions.className = "saved-actions";
+            const openButton = document.createElement("button");
+            openButton.type = "button";
+            openButton.className = "button button-quiet";
+            openButton.textContent = "Open";
+            openButton.setAttribute("aria-label", `Open ${item.name}`);
+            openButton.addEventListener("click", () => {
+              open(item);
+              setStatus(status, `Opened “${item.name}”.`);
+              nameInput.focus();
+            });
+            const runButton = document.createElement("button");
+            runButton.type = "button";
+            runButton.className = "button button-primary";
+            runButton.textContent = "Run";
+            runButton.setAttribute("aria-label", `Run ${item.name}`);
+            runButton.addEventListener("click", () => {
+              open(item);
+              busy(`Running “${item.name}”…`, () => run(item.name)).then(() =>
+                runButton.focus(),
+              );
+            });
+            actions.append(openButton, runButton);
+            li.append(name, meta, actions);
+            return li;
+          }),
+        );
+      }
+
+      drawer.addEventListener("toggle", () => {
+        if (drawer.open) jsonInput.value = JSON.stringify(workflow, null, 2);
+        jsonError.textContent = "";
+      });
+
+      applyJson.addEventListener("click", () => {
+        let parsed;
+        try {
+          parsed = JSON.parse(jsonInput.value);
+        } catch (error) {
+          jsonError.textContent = `That isn't valid JSON: ${error.message}`;
+          return;
+        }
+        const steps = parsed?.steps;
+        const valid =
+          typeof parsed?.name === "string" &&
+          Array.isArray(steps) &&
+          steps.length > 0 &&
+          steps.every(
+            (step) =>
+              typeof step?.name === "string" &&
+              Object.hasOwn(TOOLS, step.tool) &&
+              (step.params === undefined ||
+                (typeof step.params === "object" &&
+                  !Array.isArray(step.params))),
+          );
+        if (!valid) {
+          jsonError.textContent =
+            "A workflow needs a name and at least one step. Each step needs a name and a tool: search, parse, summarize, or export.";
+          return;
+        }
+        open({
+          name: parsed.name,
+          steps: steps.map((step) => ({
+            name: step.name,
+            tool: step.tool,
+            params: step.params ?? {},
+          })),
+        });
+        jsonError.textContent = "";
+        setStatus(status, "Applied the JSON to your steps.");
+      });
+
+      render();
+      loadSaved().catch((error) => {
+        savedHint.textContent = error.message;
+      });
     </script>
   </body>
 </html>

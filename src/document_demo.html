@@ -3,237 +3,721 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Document pipeline · AI Agent Workflow Builder</title>
+    <title>Document pipeline – AI Agent Workflow Builder</title>
+    <link rel="icon" href="/static/icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/static/app.css" />
     <style>
-      :root {
-        color-scheme: dark;
-        font-family: Inter, system-ui, sans-serif;
-        background: #0f172a;
-        color: #e5e7eb;
-      }
-      body {
-        margin: 0;
-      }
-      main {
-        max-width: 58rem;
-        margin: 0 auto;
-        padding: 2rem 1rem 4rem;
-      }
-      a {
-        color: #93c5fd;
-      }
-      h1 {
-        font-size: clamp(2rem, 6vw, 3.5rem);
-        margin: 1.5rem 0 0.5rem;
-      }
-      h2 {
-        margin-top: 0;
-      }
-      p {
-        max-width: 65ch;
-        line-height: 1.55;
-      }
-      section,
-      details {
-        background: #111827;
-        border: 1px solid #334155;
-        border-radius: 1rem;
-        padding: 1rem 1.25rem;
-        margin-top: 1rem;
-      }
       .controls {
         display: flex;
         flex-wrap: wrap;
         align-items: center;
-        gap: 0.75rem;
+        gap: 1rem 1.5rem;
+        margin-top: 2rem;
       }
-      button {
-        background: #86efac;
-        color: #052e16;
-        border: 0;
-        border-radius: 0.5rem;
-        padding: 0.65rem 0.9rem;
-        font: inherit;
-        font-weight: 700;
-        cursor: pointer;
+
+      .toggle {
+        display: flex;
+        align-items: center;
+        gap: 0.6rem;
+        font-weight: 600;
       }
-      button:disabled {
-        opacity: 0.5;
-        cursor: default;
+
+      .toggle input {
+        width: 1.25rem;
+        height: 1.25rem;
+        min-height: 0;
+        accent-color: var(--wire);
       }
-      :focus-visible {
-        outline: 3px solid #93c5fd;
-        outline-offset: 3px;
+
+      .toggle small {
+        display: block;
+        font-weight: 400;
+        font-size: 0.875rem;
+        color: var(--muted);
       }
-      .table-scroll {
-        overflow-x: auto;
+
+      .buttons {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.6rem;
       }
-      table {
-        width: 100%;
-        border-collapse: collapse;
+
+      .button svg {
+        width: 1.1rem;
+        height: 1.1rem;
       }
-      th,
-      td {
-        text-align: left;
-        padding: 0.6rem;
-        border-bottom: 1px solid #334155;
-      }
-      .failed {
-        color: #fca5a5;
-      }
-      .succeeded {
-        color: #86efac;
-      }
-      pre {
-        background: #020617;
-        padding: 0.75rem;
-        border-radius: 0.5rem;
-        overflow-wrap: anywhere;
-        white-space: pre-wrap;
-        line-height: 1.5;
-      }
+
       #status {
-        margin-bottom: 0;
+        margin-top: 1rem;
+      }
+
+      .section-title {
+        margin: 2.75rem 0 1rem;
+      }
+
+      /* The map: steps grouped by how many steps they wait on. */
+      .map {
+        position: relative;
+        padding: 1.5rem;
+        border-radius: 16px;
+        background: var(--sunken);
+      }
+
+      .wires {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+      }
+
+      .wires path {
+        fill: none;
+        stroke: var(--line-strong);
+        stroke-width: 2;
+      }
+
+      @keyframes wire-lit {
+        from {
+          stroke: var(--line-strong);
+        }
+      }
+
+      .wires path.is-lit {
+        stroke: var(--wire);
+        animation: wire-lit 260ms ease-out both;
+        animation-delay: calc(var(--order) * 140ms);
+      }
+
+      .map-columns {
+        position: relative;
+        display: grid;
+        grid-auto-flow: column;
+        grid-auto-columns: minmax(0, 1fr);
+        gap: 3rem;
+      }
+
+      .map-column {
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: 1rem;
+      }
+
+      .node {
+        display: flex;
+        gap: 0.7rem;
+        align-items: flex-start;
+        padding: 0.75rem;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: var(--panel);
+      }
+
+      .node > div {
+        min-width: 0;
+      }
+
+      .node-label {
+        overflow-wrap: anywhere;
+        margin: 0;
+        font-weight: 650;
+        line-height: 1.3;
+      }
+
+      .node-state {
+        display: flex;
+        align-items: center;
+        gap: 0.3rem;
+        margin: 0.3rem 0 0;
+        font-size: 0.875rem;
+        color: var(--muted);
+      }
+
+      .node-state svg {
+        flex: none;
+        width: 1rem;
+        height: 1rem;
+      }
+
+      .node.is-done {
+        border-color: var(--wire);
+      }
+
+      .node.is-done .node-state {
+        color: var(--ok);
+      }
+
+      .node.is-failed {
+        border-color: var(--fail);
+        background: var(--fail-soft);
+      }
+
+      .node.is-failed .node-state {
+        color: var(--fail);
+        font-weight: 600;
+      }
+
+      /* Outcome and log, side by side when there is room. */
+      .results {
+        display: grid;
+        grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+        gap: 0 3rem;
+        align-items: start;
+      }
+
+      .handoff {
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: var(--panel);
+        padding: 1.25rem 1.5rem;
+      }
+
+      .handoff h3 {
+        font-size: 1.375rem;
+        letter-spacing: -0.015em;
+      }
+
+      .handoff ul {
+        margin: 0.85rem 0 0;
+        padding-left: 1.2rem;
+        display: grid;
+        gap: 0.45rem;
+        max-width: 65ch;
+      }
+
+      .handoff-actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 1rem;
+        margin-top: 1rem;
+      }
+
+      .handoff-actions details {
+        flex-basis: 100%;
+      }
+
+      .handoff-actions summary {
+        cursor: pointer;
+        width: fit-content;
+        font-weight: 600;
+        color: var(--muted);
+      }
+
+      .handoff-actions .code {
+        margin-top: 0.75rem;
+      }
+
+      .empty {
+        margin: 0;
+        padding: 1.25rem 1.5rem;
+        border: 1px dashed var(--line-strong);
+        border-radius: 12px;
+        color: var(--muted);
+      }
+
+      .log {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+      }
+
+      .log li {
+        display: grid;
+        grid-template-columns: 1.25rem minmax(0, 1fr) auto;
+        gap: 0 0.65rem;
+        padding: 0.7rem 0;
+        border-top: 1px solid var(--line);
+      }
+
+      .log li:first-child {
+        border-top: 0;
+        padding-top: 0;
+      }
+
+      .log svg {
+        width: 1.1rem;
+        height: 1.1rem;
+        margin-top: 0.15rem;
+        color: var(--ok);
+      }
+
+      .log .is-failed svg {
+        color: var(--fail);
+      }
+
+      .log-step {
+        font-weight: 600;
+      }
+
+      .log-detail {
+        grid-column: 2 / -1;
+        color: var(--muted);
+        font-size: 0.875rem;
+      }
+
+      .log .is-failed .log-detail {
+        color: var(--fail);
+      }
+
+      .log-time {
+        color: var(--muted);
+        font-size: 0.875rem;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+
+      @media (max-width: 56rem) {
+        .results {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+
+      @media (max-width: 48rem) {
+        .map {
+          padding: 1rem;
+        }
+        .map-columns {
+          grid-auto-flow: row;
+          gap: 2rem;
+        }
+        .map-column {
+          flex-direction: row;
+        }
+        .map-column .node {
+          flex: 1 1 0;
+          min-width: 0;
+        }
+        .map-column .tool-icon {
+          width: 1.75rem;
+          height: 1.75rem;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .wires path.is-lit {
+          animation: none;
+        }
       }
     </style>
   </head>
   <body>
+    <header class="topbar">
+      <a class="brand" href="/">
+        <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true">
+          <path class="mark-wire" d="M6 7v14" />
+          <circle class="mark-on" cx="6" cy="6" r="3.5" />
+          <circle class="mark-signal" cx="6" cy="14" r="3.5" />
+          <circle class="mark-open" cx="6" cy="22" r="3.5" />
+          <path class="mark-text" d="M12 6h11M12 14h8M12 22h10" />
+        </svg>
+        AI Agent Workflow Builder
+      </a>
+      <nav aria-label="Demos">
+        <ul class="tabs">
+          <li><a href="/">Workflow builder</a></li>
+          <li>
+            <a href="/document-pipeline" aria-current="page"
+              >Document pipeline</a
+            >
+          </li>
+        </ul>
+      </nav>
+      <a class="api-link" href="/docs">API docs</a>
+    </header>
+
     <main>
-      <a href="/">Workflow builder</a>
       <h1>Document pipeline</h1>
-      <p>
-        Turn two fictional pilot notes into a Markdown handoff. Follow each
-        attempt and resume from the last successful step.
+      <p class="lede">
+        Turn two sample notes into a Markdown handoff. If a step fails, resume
+        the run and it carries on from that step, keeping everything that
+        already finished.
       </p>
 
-      <section aria-labelledby="controls-title">
-        <h2 id="controls-title">Run the sample</h2>
-        <div class="controls">
-          <label
-            ><input type="checkbox" id="simulate" checked /> Fail the first
-            summary attempt</label
+      <div class="controls">
+        <label class="toggle">
+          <input type="checkbox" id="simulate" checked />
+          <span>
+            Fail the first summary attempt
+            <small>Leave this on to see a run recover.</small>
+          </span>
+        </label>
+        <div class="buttons">
+          <button
+            type="button"
+            class="button button-primary"
+            id="start"
+            disabled
           >
-          <button type="button" id="start" disabled>Start sample</button>
-          <button type="button" id="resume" disabled>Resume run</button>
+            Start sample
+          </button>
+          <button
+            type="button"
+            class="button button-quiet"
+            id="resume"
+            disabled
+          >
+            Resume run
+          </button>
         </div>
-        <p id="status" role="status">Loading the sample…</p>
-      </section>
+      </div>
+      <p class="status" id="status" role="status">Loading the sample…</p>
 
-      <section aria-labelledby="timeline-title">
-        <h2 id="timeline-title">Run timeline</h2>
-        <div class="table-scroll">
-          <table aria-labelledby="timeline-title">
-            <thead>
-              <tr>
-                <th scope="col">Step</th>
-                <th scope="col">Attempt</th>
-                <th scope="col">Status</th>
-                <th scope="col">Duration</th>
-              </tr>
-            </thead>
-            <tbody id="timeline"></tbody>
-          </table>
+      <section aria-labelledby="map-title">
+        <h2 class="section-title" id="map-title">How the steps connect</h2>
+        <div class="map" id="map">
+          <svg class="wires" id="wires" aria-hidden="true"></svg>
+          <div class="map-columns" id="map-columns"></div>
         </div>
       </section>
 
-      <section aria-labelledby="artifact-title" id="artifact" hidden>
-        <h2 id="artifact-title">Markdown handoff</h2>
-        <pre id="markdown"></pre>
-        <button type="button" id="download">Download Markdown</button>
-      </section>
+      <div class="results">
+        <section aria-labelledby="handoff-title">
+          <h2 class="section-title" id="handoff-title">Markdown handoff</h2>
+          <p class="empty" id="handoff-empty">
+            The handoff appears here once the last step finishes.
+          </p>
+          <div id="handoff-ready" hidden>
+            <article class="handoff" id="handoff"></article>
+            <div class="handoff-actions">
+              <button type="button" class="button button-quiet" id="download">
+                Download Markdown
+              </button>
+              <details>
+                <summary>Show Markdown source</summary>
+                <pre class="code" id="markdown"></pre>
+              </details>
+            </div>
+          </div>
+        </section>
 
-      <details>
-        <summary>View dependencies and input mappings</summary>
-        <pre id="definition"></pre>
+        <section aria-labelledby="log-title">
+          <h2 class="section-title" id="log-title">Run log</h2>
+          <p class="empty" id="log-empty">
+            No run yet. Start the sample to see every attempt.
+          </p>
+          <ol class="log" id="log"></ol>
+        </section>
+      </div>
+
+      <details class="drawer">
+        <summary>Show pipeline definition (JSON)</summary>
+        <div class="drawer-body">
+          <p>
+            The typed definition the server runs, including each step's
+            dependencies and input mappings.
+          </p>
+          <pre class="code" id="definition"></pre>
+        </div>
       </details>
     </main>
-    <script>
+
+    <script type="module">
+      import { icon, plural, request, setStatus } from "/static/app.js";
+
+      const TOOL_LOOK = {
+        read_fixture: { icon: "file", hue: "ochre" },
+        extract_paragraphs: { icon: "split", hue: "teal" },
+        summarize: { icon: "summarize", hue: "violet" },
+        render_markdown: { icon: "markdown", hue: "rose" },
+      };
+
       const start = document.getElementById("start");
       const resume = document.getElementById("resume");
       const simulate = document.getElementById("simulate");
       const status = document.getElementById("status");
-      const definition = document.getElementById("definition");
-      const timeline = document.getElementById("timeline");
-      const artifact = document.getElementById("artifact");
+      const map = document.getElementById("map");
+      const wires = document.getElementById("wires");
+      const columns = document.getElementById("map-columns");
+      const handoff = document.getElementById("handoff");
+      const handoffEmpty = document.getElementById("handoff-empty");
+      const handoffReady = document.getElementById("handoff-ready");
       const markdown = document.getElementById("markdown");
       const download = document.getElementById("download");
+      const log = document.getElementById("log");
+      const logEmpty = document.getElementById("log-empty");
+      const definition = document.getElementById("definition");
+
       let pipeline;
       let run;
+      const nodes = new Map();
 
-      async function request(path, options) {
-        const response = await fetch(path, options);
-        const data = await response.json().catch(() => null);
-        if (!response.ok) {
-          const detail = data?.detail;
-          throw new Error(
-            typeof detail === "string"
-              ? detail
-              : `Request failed (HTTP ${response.status}).`,
-          );
+      const byId = () =>
+        Object.fromEntries(pipeline.steps.map((step) => [step.id, step]));
+      const words = (text) => text.replaceAll(/[-_]/g, " ");
+      const ms = (value) => `${value < 0.01 ? "<0.01" : value.toFixed(2)} ms`;
+
+      // Plain-language names, built from what each step does.
+      function label(step) {
+        if (step.tool === "read_fixture") return `Read ${words(step.fixture)}`;
+        if (step.tool === "extract_paragraphs") {
+          const source = byId()[step.inputs.text.step];
+          return source?.tool === "read_fixture"
+            ? `Split ${words(source.fixture)} into paragraphs`
+            : "Split into paragraphs";
         }
-        return data;
+        if (step.tool === "summarize")
+          return `Pick up to ${step.limit ?? 6} key points`;
+        if (step.tool === "render_markdown") return `Write “${step.title}”`;
+        return words(step.id);
       }
 
-      function renderRun(result) {
+      function depths() {
+        const steps = byId();
+        const memo = {};
+        const depth = (id) =>
+          (memo[id] ??= Math.max(-1, ...steps[id].depends_on.map(depth)) + 1);
+        return Object.fromEntries(
+          pipeline.steps.map((step) => [step.id, depth(step.id)]),
+        );
+      }
+
+      function stateOf(stepId) {
+        const attempts =
+          run?.attempts.filter((attempt) => attempt.step === stepId) ?? [];
+        const last = attempts.at(-1);
+        if (!last)
+          return {
+            css: "",
+            glyph: null,
+            text: run ? "Not started" : "Waiting",
+          };
+        if (last.status === "succeeded") {
+          return {
+            css: "is-done",
+            glyph: attempts.length > 1 ? "retry" : "check",
+            text:
+              attempts.length > 1
+                ? "Done after retry"
+                : `Done in ${ms(last.duration_ms)}`,
+          };
+        }
+        return {
+          css: "is-failed",
+          glyph: "alert",
+          text:
+            last.attempt > 1 ? `Failed again (try ${last.attempt})` : "Failed",
+        };
+      }
+
+      function renderMap(animate) {
+        const depthOf = depths();
+        const order = Object.fromEntries(
+          (run?.steps ?? []).map((id, i) => [id, i]),
+        );
+        const groups = [];
+        for (const step of pipeline.steps)
+          (groups[depthOf[step.id]] ??= []).push(step);
+        nodes.clear();
+        columns.replaceChildren(
+          ...groups.map((group) => {
+            const column = document.createElement("div");
+            column.className = "map-column";
+            for (const step of group) {
+              const look = TOOL_LOOK[step.tool];
+              const state = stateOf(step.id);
+              const node = document.createElement("div");
+              node.className = `node hue-${look.hue} ${state.css}`;
+              node.style.setProperty("--order", order[step.id] ?? 0);
+              if (animate && state.css) node.classList.add("reveal");
+              const tile = document.createElement("span");
+              tile.className = "tool-icon";
+              tile.append(icon(look.icon));
+              const text = document.createElement("div");
+              const name = document.createElement("p");
+              name.className = "node-label";
+              name.textContent = label(step);
+              const detail = document.createElement("p");
+              detail.className = "node-state";
+              if (state.glyph) detail.append(icon(state.glyph));
+              detail.append(state.text);
+              text.append(name, detail);
+              node.append(tile, text);
+              column.append(node);
+              nodes.set(step.id, node);
+            }
+            return column;
+          }),
+        );
+        drawWires(animate);
+      }
+
+      function drawWires(animate = false) {
+        const box = map.getBoundingClientRect();
+        const done = (id) => nodes.get(id)?.classList.contains("is-done");
+        const order = Object.fromEntries(
+          (run?.steps ?? []).map((id, i) => [id, i]),
+        );
+        wires.setAttribute("viewBox", `0 0 ${box.width} ${box.height}`);
+        wires.replaceChildren();
+        for (const step of pipeline.steps) {
+          for (const dependency of step.depends_on) {
+            const a = nodes.get(dependency).getBoundingClientRect();
+            const b = nodes.get(step.id).getBoundingClientRect();
+            let d;
+            if (b.left >= a.right - 1) {
+              const [x1, y1] = [
+                a.right - box.left,
+                a.top + a.height / 2 - box.top,
+              ];
+              const [x2, y2] = [
+                b.left - box.left,
+                b.top + b.height / 2 - box.top,
+              ];
+              const mx = (x1 + x2) / 2;
+              d = `M${x1} ${y1}C${mx} ${y1} ${mx} ${y2} ${x2} ${y2}`;
+            } else {
+              const [x1, y1] = [
+                a.left + a.width / 2 - box.left,
+                a.bottom - box.top,
+              ];
+              const [x2, y2] = [
+                b.left + b.width / 2 - box.left,
+                b.top - box.top,
+              ];
+              const my = (y1 + y2) / 2;
+              d = `M${x1} ${y1}C${x1} ${my} ${x2} ${my} ${x2} ${y2}`;
+            }
+            const path = document.createElementNS(
+              "http://www.w3.org/2000/svg",
+              "path",
+            );
+            path.setAttribute("d", d);
+            if (done(dependency) && done(step.id)) {
+              path.classList.add("is-lit");
+              path.style.setProperty(
+                "--order",
+                animate ? (order[step.id] ?? 0) : 0,
+              );
+              if (!animate) path.style.animation = "none";
+            }
+            wires.append(path);
+          }
+        }
+      }
+
+      function renderHandoff(text) {
+        handoffEmpty.hidden = Boolean(text);
+        handoffReady.hidden = !text;
+        markdown.textContent = text ?? "";
+        const parts = [];
+        let list;
+        for (const line of (text ?? "").split("\n")) {
+          if (line.startsWith("# ")) {
+            const heading = document.createElement("h3");
+            heading.textContent = line.slice(2);
+            parts.push(heading);
+            list = null;
+          } else if (line.startsWith("- ")) {
+            if (!list) parts.push((list = document.createElement("ul")));
+            const item = document.createElement("li");
+            item.textContent = line.slice(2);
+            list.append(item);
+          } else if (line.trim()) {
+            const paragraph = document.createElement("p");
+            paragraph.textContent = line;
+            parts.push(paragraph);
+            list = null;
+          }
+        }
+        handoff.replaceChildren(...parts);
+      }
+
+      function renderLog() {
+        const steps = byId();
+        logEmpty.hidden = Boolean(run?.attempts.length);
+        log.replaceChildren(
+          ...(run?.attempts ?? []).map((attempt) => {
+            const failed = attempt.status === "failed";
+            const item = document.createElement("li");
+            if (failed) item.className = "is-failed";
+            const name = document.createElement("span");
+            name.className = "log-step";
+            name.textContent = steps[attempt.step]
+              ? label(steps[attempt.step])
+              : attempt.step;
+            const time = document.createElement("span");
+            time.className = "log-time";
+            time.textContent = ms(attempt.duration_ms);
+            item.append(icon(failed ? "alert" : "check"), name, time);
+            if (failed || attempt.attempt > 1) {
+              const detail = document.createElement("span");
+              detail.className = "log-detail";
+              detail.textContent = failed
+                ? `Attempt ${attempt.attempt} failed. ${attempt.error ?? ""}`.trim()
+                : `Succeeded on attempt ${attempt.attempt}.`;
+              item.append(detail);
+            }
+            return item;
+          }),
+        );
+      }
+
+      function renderRun(result, { animate = true } = {}) {
         run = result;
         const url = new URL(location.href);
         url.searchParams.set("run", result.id);
         history.replaceState(null, "", url);
-        const end = result.attempts.at(-1);
-        const complete = new Set(
+
+        const steps = byId();
+        const finished = new Set(
           result.attempts
-            .filter((attempt) => attempt.status === "succeeded")
-            .map((attempt) => attempt.step),
+            .filter((a) => a.status === "succeeded")
+            .map((a) => a.step),
         );
-        const details = end?.status === "failed" ? ` ${end.error}` : "";
-        status.textContent = `Run ${result.id} · ${result.status} · ${complete.size}/${result.steps.length} steps complete.${details}`;
-        timeline.replaceChildren(
-          ...result.attempts.map((attempt) => {
-            const row = document.createElement("tr");
-            const cells = [
-              attempt.step,
-              attempt.attempt,
-              attempt.status,
-              `${attempt.duration_ms.toFixed(3)} ms`,
-            ];
-            cells.forEach((value, index) => {
-              const cell = document.createElement("td");
-              if (index === 2) cell.className = attempt.status;
-              cell.textContent = value;
-              row.append(cell);
-            });
-            return row;
-          }),
-        );
-        markdown.textContent = Object.values(result.artifacts)[0] ?? "";
-        artifact.hidden = !markdown.textContent;
+        const last = result.attempts.at(-1);
+        const outcome =
+          result.status === "succeeded"
+            ? { chip: "Finished", tone: "ok", icon: "check" }
+            : result.status === "failed"
+              ? {
+                  chip: `Stopped at “${steps[last.step] ? label(steps[last.step]) : last.step}”`,
+                  tone: "fail",
+                  icon: "alert",
+                }
+              : { chip: "In progress" };
+        setStatus(status, [
+          { chip: `Run ${result.id}` },
+          outcome,
+          `${finished.size} of ${plural(result.steps.length, "step")} done.${
+            result.status === "failed" ? " Resume the run to retry it." : ""
+          }`,
+        ]);
+        renderMap(animate);
+        renderLog();
+        renderHandoff(Object.values(result.artifacts)[0]);
       }
 
-      async function perform(action, message) {
+      async function perform(work, message) {
         start.disabled = true;
         resume.disabled = true;
-        status.textContent = message;
+        setStatus(status, message);
         try {
-          await action();
+          await work();
         } catch (error) {
-          status.textContent = error.message;
+          setStatus(status, error.message, { error: true });
         } finally {
           start.disabled = !pipeline;
           resume.disabled = !run || run.status === "succeeded";
         }
       }
 
+      start.prepend(icon("play"));
+      resume.prepend(icon("retry"));
+      download.prepend(icon("download"));
+
       start.addEventListener("click", () =>
         perform(async () => {
-          const result = await request("/api/document-runs", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              pipeline,
-              fail_once_at: simulate.checked ? "summarize" : null,
+          renderRun(
+            await request("/api/document-runs", {
+              method: "POST",
+              body: {
+                pipeline,
+                fail_once_at: simulate.checked ? "summarize" : null,
+              },
             }),
-          });
-          renderRun(result);
+          );
         }, "Running the sample…"),
       );
 
@@ -244,7 +728,9 @@
               method: "POST",
             }),
           );
-        }, "Resuming from the saved outputs…"),
+        }, "Resuming from the saved outputs…").then(() => {
+          if (resume.disabled) start.focus();
+        }),
       );
 
       download.addEventListener("click", () => {
@@ -261,14 +747,19 @@
         setTimeout(() => URL.revokeObjectURL(url), 1000);
       });
 
+      new ResizeObserver(() => pipeline && drawWires()).observe(map);
+
       perform(async () => {
         pipeline = await request("/api/document-pipeline/sample");
         definition.textContent = JSON.stringify(pipeline, null, 2);
+        renderMap(false);
         const runId = new URL(location.href).searchParams.get("run");
         if (runId && /^[1-9][0-9]*$/.test(runId)) {
-          renderRun(await request(`/api/document-runs/${runId}`));
+          renderRun(await request(`/api/document-runs/${runId}`), {
+            animate: false,
+          });
         } else {
-          status.textContent = "Ready to run the two sample documents.";
+          setStatus(status, "Ready to run the two sample documents.");
         }
       }, "Loading the sample…");
     </script>
